@@ -7,3 +7,23 @@
 #toast{bottom:calc(90px + env(safe-area-inset-bottom, 0px))}
 dialog{max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)}
 @media(max-width:375px){.brand-title{font-size:10px}.hero h1{font-size:34px}.badge-grid{grid-template-columns:repeat(2,1fr)}.form-grid{grid-template-columns:1fr}}@media(min-width:700px){body{padding:20px}.app-shell{border:1px solid #304855;border-radius:23px;overflow:clip}.bottom-nav{bottom:0}}
+
+/* Discipline activity summaries and drill-down */
+.discipline-link{display:block;width:100%;text-align:left;color:var(--text);cursor:pointer;font:inherit}
+.discipline-link:hover,.activity-list-item:hover{border-color:var(--teal);background:#17313b}
+.discipline-link:focus-visible,.activity-list-item:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.discipline-open{display:block;color:var(--gold);font-weight:800;font-size:12px;margin-top:10px}
+.activity-summary{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.activity-summary>*{border:1px solid var(--border);background:var(--surface);border-radius:9px;padding:7px 9px;font-size:12px}
+.activity-list-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#102630;border:1px solid var(--border);color:var(--text);padding:12px 10px;border-radius:12px;margin-top:8px}
+.activity-list-icon{font-size:23px}.activity-list-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.activity-list-main b{font-size:13px;white-space:normal}.activity-list-main small{font-size:11px;color:var(--muted)}
+.activity-chevron{font-size:25px;color:var(--gold)}
+.activity-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 16px}
+.activity-metric{border:1px solid var(--border);border-radius:12px;background:#112b36;padding:12px;min-width:0}
+.activity-metric span{display:block;font-size:11px;color:var(--muted);line-height:1.4}
+.activity-metric strong{display:block;font-size:15px;margin-top:5px;overflow-wrap:anywhere}
+.activity-subheading{margin:20px 0 10px}
+.activity-raw{border:1px solid var(--border);padding:12px;border-radius:12px;margin-top:18px;font-size:12px}
+.activity-raw summary{color:var(--gold);cursor:pointer;font-weight:800}
+.activity-raw pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;color:var(--muted);font-size:11px;line-height:1.5}

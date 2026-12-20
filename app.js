@@ -32,10 +32,46 @@ function weekInfo(m){let days=Array.from({length:7},(_,i)=>plus(m,i)).filter(d=>
 function weekStats(){let xs=[];if(!plan.length)return xs;for(let m=monday(plan[0].date);m<=RACE;m=plus(m,7)){const x=weekInfo(m);if(x.days.length)xs.push({m,...x})}return xs}
 function activeWeekly(){let xs=weekStats().filter(x=>x.complete&&plus(x.m,6)<nowDate()),streak=0,shield=0;for(const w of xs){if(w.pct>=85){streak++;if(streak%8===0)shield=Math.min(2,shield+1)}else if(shield>0){shield--}else{streak=0}}return {streak,shield}}
 function manualEligible(m){return m&&m.sport&&m.date&&!m.deleted}
+// A First Brick is a genuine bike-to-run transition, not just two activity types on a date.
+// Garmin supplies start times for both legs; a run must start within one hour after the ride ends.
+// Explicitly confirmed manual brick milestones remain valid for workouts without timestamps.
+function firstGarminBrickDate(){
+  const bikes=state.manual.filter(m=>manualEligible(m)&&m.origin==='garmin'&&m.sport==='bike'&&m.date>=GARMIN_MIN_DATE&&Number(m.durationMinutes)>=15);
+  const runs=state.manual.filter(m=>manualEligible(m)&&m.origin==='garmin'&&m.sport==='run'&&m.date>=GARMIN_MIN_DATE&&Number(m.durationMinutes)>=3);
+  const started=m=>{
+    const g=m.garminData||{};
+    const s=g.startTimeGMT||g.startTimeLocal;
+    if(!s)return NaN;
+    // Garmin timestamps typically arrive as YYYY-MM-DD HH:mm:ss (GMT preferred).
+    const t=Date.parse(String(s).replace(' ','T')+(g.startTimeGMT&&!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(s))?'Z':''));
+    return Number.isFinite(t)?t:NaN;
+  };
+  const qualifying=[];
+  for(const bike of bikes){
+    const bStart=started(bike);
+    if(!Number.isFinite(bStart))continue;
+    const elapsed=Number(bike.garminData?.elapsedDuration);
+    const bikeMs=Number.isFinite(elapsed)&&elapsed>0?elapsed*1000:Number(bike.durationMinutes)*60000;
+    const bEnd=bStart+bikeMs;
+    for(const run of runs){
+      if(run.date!==bike.date)continue;
+      const rStart=started(run);
+      if(Number.isFinite(rStart)&&rStart>=bEnd-60000&&rStart-bEnd<=60*60000){qualifying.push(bike.date);break;}
+    }
+  }
+  return qualifying.sort()[0]||null;
+}
 function ledger(){let items=[],weeklies=weekStats(),eligible=weeklies.filter(w=>w.complete&&plus(w.m,6)<nowDate());for(const d of [...new Set([...Object.keys(state.logs),...state.manual.filter(m=>m.origin==='garmin'&&m.date>=GARMIN_MIN_DATE).map(m=>m.date)])]){if(!scheduled(d))continue;let s=status(d),x=s==='Done'?{xp:20,coins:10}:s==='Modified'?{xp:15,coins:8}:s==='Rest honoured'&&isRest(d)?{xp:20,coins:10}:s==='Recovery approved'?{xp:10,coins:5}:null;if(s&&x)items.push({id:'day:'+d,date:d,...x})}
 // Existing app records one aggregate status per day. One daily grant protects historical compatibility and the daily cap.
 for(const w of eligible){const a=w.pct>=95?[100,90]:w.pct>=85?[75,65]:w.pct>=70?[30,30]:[0,0];if(a[0])items.push({id:'week:'+w.m,date:plus(w.m,6),xp:a[0],coins:a[1]})}
 const milestones=new Set(state.milestones.map(m=>m.key));
+// Award the First Brick once, automatically, if Garmin records an actual bike→run transition.
+// Existing manually confirmed brick achievements use the same ledger ID (no duplicate XP/coins).
+const autoBrickDate=firstGarminBrickDate();
+if(autoBrickDate&&!milestones.has('brick')){
+  items.push({id:'badge:brick',date:autoBrickDate,xp:75,coins:75});
+  milestones.add('brick');
+}
 for(const [key,sport,threshold,measure] of [['bike100','bike',100,'distanceKm'],['bike150','bike',150,'distanceKm'],['longrun','run',135,'durationMinutes']]){
   if(milestones.has(key))continue;
   const match=state.manual.filter(m=>m.sport===sport&&Number(m[measure]||0)>=threshold&&m.date>='2026-11-16').sort((a,b)=>a.date.localeCompare(b.date))[0];
@@ -45,7 +81,7 @@ for(const b of BASE_BADGES){const key=b[2];if(key==='legacy-athens'||key==='firs
 return items}
 function economy(){const rows=ledger(),xp=rows.reduce((a,x)=>a+x.xp,0),earned=rows.reduce((a,x)=>a+x.coins,0),spent=state.redemptions.reduce((a,x)=>a+x.price,0);return {xp,earned,spent,coins:earned-spent}}
 function level(xp){let i=0;while(i<LEVELS.length-1&&xp>=LEVELS[i+1][1])i++;if(i===6&&!['swim3800','bike150','nutrition','taper'].every(rewardUnlocked))i=5;return {i,title:LEVELS[i][0],at:LEVELS[i][1],next:LEVELS[i+1]?.[1]||xp,percent:i===LEVELS.length-1?100:Math.min(100,(xp-LEVELS[i][1])/(LEVELS[i+1][1]-LEVELS[i][1])*100)}}
-function rewardUnlocked(k){if(k==='bike100'&&state.manual.some(m=>m.sport==='bike'&&m.distanceKm>=100))return true;if(k==='bike150'&&state.manual.some(m=>m.sport==='bike'&&m.distanceKm>=150))return true;if(k==='longrun'&&state.manual.some(m=>m.sport==='run'&&m.durationMinutes>=135))return true;if(k==='legacy-athens')return !!state.milestones.find(m=>m.key===k);if(k==='first')return Object.values(state.logs).some(l=>l.status==='Done')||state.manual.length>0;if(k==='rest10')return Object.keys(state.logs).filter(d=>status(d)==='Rest honoured').length>=10;if(k==='streak4')return activeWeekly().streak>=4;if(k==='streak8')return activeWeekly().streak>=8;return state.milestones.some(m=>m.key===k)}
+function rewardUnlocked(k){if(k==='brick')return !!firstGarminBrickDate()||state.milestones.some(m=>m.key==='brick');if(k==='bike100'&&state.manual.some(m=>m.sport==='bike'&&m.distanceKm>=100))return true;if(k==='bike150'&&state.manual.some(m=>m.sport==='bike'&&m.distanceKm>=150))return true;if(k==='longrun'&&state.manual.some(m=>m.sport==='run'&&m.durationMinutes>=135))return true;if(k==='legacy-athens')return !!state.milestones.find(m=>m.key===k);if(k==='first')return Object.values(state.logs).some(l=>l.status==='Done')||state.manual.length>0;if(k==='rest10')return Object.keys(state.logs).filter(d=>status(d)==='Rest honoured').length>=10;if(k==='streak4')return activeWeekly().streak>=4;if(k==='streak8')return activeWeekly().streak>=8;return state.milestones.some(m=>m.key===k)}
 function refresh(){if(view==='home')renderHome();if(view==='training')renderTraining();if(view==='rewards')renderRewards();if(view==='journal')renderJournal();if(view==='progress')renderProgress();if(view==='settings')renderSettings();}
 function navigate(next){view=next;document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===next));document.querySelectorAll('.navitem').forEach(x=>x.classList.toggle('active',x.dataset.view===next));refresh();window.scrollTo({top:0,behavior:'instant'})}
 function sessionParts(d){const x=scheduled(d);if(!x)return[];return [['swim','🌊','Swim',x.swimMinutes,x.swim],['bike','🚴','Bike',x.bikeMinutes,x.bike],['run','🏃','Run / brick',x.runMinutes,x.run],['gym','🏋','Strength',x.gymMinutes,x.gymDetails||x.gym]].filter(a=>a[3]>0)}

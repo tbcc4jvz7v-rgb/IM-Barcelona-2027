@@ -1,5 +1,5 @@
 // Road to Barcelona — network-first application shell, offline fallback.
-const CACHE = 'road-to-barcelona-shell-20261121-networkfirst-1';
+const CACHE = 'road-to-barcelona-shell-20261220-firstbrick-1';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './training-plan.json', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
